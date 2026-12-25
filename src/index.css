@@ -1,0 +1,196 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Syne', system-ui, sans-serif;
+    color: #0B2E1A;
+    background-color: #E5E8CE;
+  }
+
+  body {
+    overflow-x: clip;
+    font-family: 'Syne', system-ui, sans-serif;
+    background-color: #E5E8CE;
+  }
+
+  /* Syne geometric headings across the site */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: 'Syne', system-ui, sans-serif;
+    font-weight: 700;
+    color: #0B2E1A;
+    letter-spacing: -0.02em;
+  }
+
+  /* Accessible focus ring across keyboard navigation */
+  :focus-visible {
+    outline: 3px solid #0F7234;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .box-surface {
+    background-color: #F3FBE6;
+    background-image:
+      radial-gradient(circle at 12% 16%, rgba(199, 233, 165, 0.85) 0%, rgba(199, 233, 165, 0) 46%),
+      radial-gradient(circle at 86% 28%, rgba(199, 233, 165, 0.72) 0%, rgba(199, 233, 165, 0) 48%),
+      radial-gradient(circle at 24% 58%, rgba(199, 233, 165, 0.78) 0%, rgba(199, 233, 165, 0) 50%),
+      radial-gradient(circle at 80% 82%, rgba(199, 233, 165, 0.82) 0%, rgba(199, 233, 165, 0) 52%),
+      linear-gradient(155deg, #F3FBE6 0%, #E3F4CE 48%, #C7E9A5 100%);
+    border: 1px solid #C7E9A5;
+  }
+}
+
+/* Signature element: subtle organic leaf swirl opening out once on Home page load */
+@keyframes leafOpenOut {
+  0% {
+    opacity: 0;
+    transform: scale(0.76) rotate(-14deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes leafPetalDrift {
+  0% {
+    opacity: 0;
+    transform: translate(-10px, 12px) scale(0.84);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+.animate-leaf-swirl {
+  animation: leafOpenOut 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center;
+}
+
+.animate-leaf-petal {
+  opacity: 0;
+  animation: leafPetalDrift 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ringOrbitSlow {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ringOrbitReverse {
+  from {
+    transform: rotate(360deg);
+  }
+
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-ring-slow {
+  animation: ringOrbitSlow 22s linear infinite;
+  transform-origin: center;
+}
+
+.animate-ring-reverse {
+  animation: ringOrbitReverse 16s linear infinite;
+  transform-origin: center;
+}
+
+@keyframes panelFadeSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tabProgressFill {
+  0% {
+    transform: scaleX(0);
+  }
+
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes stepSlideRight {
+  0% {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-panel-enter {
+  animation: panelFadeSlide 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gentleReveal {
+  0% {
+    opacity: 0.45;
+    transform: translateY(10px) scale(0.985);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-gentle-reveal {
+  animation: gentleReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-step-right {
+  animation: stepSlideRight 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-tab-progress {
+  transform-origin: left center;
+  animation: tabProgressFill 3s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-leaf-swirl,
+  .animate-leaf-petal,
+  .animate-ring-slow,
+  .animate-ring-reverse,
+  .animate-panel-enter,
+  .animate-step-right,
+  .animate-tab-progress {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
