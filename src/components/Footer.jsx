@@ -20,15 +20,15 @@ export default function Footer() {
             <ul className="mt-6 space-y-2.5 text-sm text-brand-mint/85">
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-leaf" aria-hidden="true" />
-                <span>[Head Office Address — City, State, India]</span>
+                <span>[39-140, Papireddy Nagar, Road No. 1, B-Block, Opp. St. Antony's High School, Balanagar, Hyderabad - 500 037]</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 shrink-0 text-brand-leaf" aria-hidden="true" />
-                <span>[+91 Phone Number]</span>
+                <span>[+91 86880 63340]</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0 text-brand-leaf" aria-hidden="true" />
-                <span>[contact@sichara-placeholder.in]</span>
+                <span>[info@sichara.org]</span>
               </li>
             </ul>
           </div>
