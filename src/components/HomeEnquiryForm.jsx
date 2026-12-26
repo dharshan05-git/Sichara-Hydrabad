@@ -17,6 +17,7 @@ const INITIAL_VALUES = {
   companyOrRole: '',
   subject: '',
   details: '',
+  website: '',
 };
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -135,6 +136,7 @@ export default function HomeEnquiryForm({ selectedLookingFor = '' }) {
       formData.append('companyOrRole', values.companyOrRole.trim());
       formData.append('subject', values.subject.trim());
       formData.append('details', values.details.trim());
+      formData.append('website', values.website);
       if (resumeFile) {
         formData.append('resume', resumeFile);
       }
@@ -219,6 +221,19 @@ export default function HomeEnquiryForm({ selectedLookingFor = '' }) {
       noValidate
       className="mx-auto max-w-3xl rounded-xl box-surface p-5 text-left shadow-soft backdrop-blur-sm sm:p-10"
     >
+      {/* Honeypot anti-bot field (must stay empty) */}
+      <div aria-hidden="true" className="sr-only">
+        <label htmlFor="partner-website">Website</label>
+        <input
+          id="partner-website"
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={values.website}
+          onChange={handleChange}
+        />
+      </div>
       {/* Row 1: Full-width Looking For select */}
       <div>
         <label htmlFor="partner-looking-for" className="block text-sm font-semibold text-brand-forest">

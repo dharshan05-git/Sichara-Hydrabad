@@ -3,6 +3,9 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import { Resend } from 'resend';
 import { getPublishedJobs } from './jobsFeed.js';
@@ -10,6 +13,7 @@ import { getPublishedJobs } from './jobsFeed.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '.env') });
 
+const isProd = process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT) || 5000;
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const OWNER_EMAIL = process.env.OWNER_EMAIL || 'ninesitedevelopers@gmail.com';
@@ -23,6 +27,44 @@ if (!RESEND_API_KEY) {
 const resend = new Resend(RESEND_API_KEY);
 const app = express();
 
+// Trust Hostinger / reverse-proxy headers for accurate IP rate limiting & HTTPS checks
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(compression());
+
+// Enforce HTTPS in production behind reverse proxy
+if (isProd) {
+  app.use((req, res, next) => {
+    if (req.path === '/api/health') return next();
+    const proto = req.headers['x-forwarded-proto'];
+    if (proto && proto !== 'https') {
+      return res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
+    }
+    return next();
+  });
+}
+
+// Security headers (CSP, HSTS, X-Frame-Options, etc.)
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        imgSrc: ["'self'", 'data:'],
+        frameSrc: ['https://maps.google.com', 'https://www.google.com'],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    hsts: isProd ? { maxAge: 31536000, includeSubDomains: true } : false,
+  })
+);
+
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
   .map((item) => item.trim())
@@ -31,12 +73,15 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
 app.use(
   cors({
     origin(origin, callback) {
-      if (
-        !origin ||
-        allowedOrigins.length === 0 ||
-        allowedOrigins.includes(origin) ||
-        origin.endsWith('.trycloudflare.com')
-      ) {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      if (allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      if (!isProd && (allowedOrigins.length === 0 || origin.endsWith('.trycloudflare.com'))) {
         callback(null, true);
         return;
       }
@@ -44,23 +89,114 @@ app.use(
     },
   })
 );
-app.use(express.json());
+
+// Explicit request body size limit
+app.use(express.json({ limit: '32kb' }));
+
+// Global API rate limiter & strict form submission rate limiter
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: 'Too many requests. Please try again shortly.' },
+});
+
+const formSubmitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: 'Too many submissions from this network. Please wait 15 minutes and try again.' },
+});
+
+app.use('/api', apiLimiter);
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = new Set(['.pdf', '.doc', '.docx']);
+const ALLOWED_MIME_TYPES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/octet-stream',
+]);
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_FILE_BYTES },
+  limits: {
+    fileSize: MAX_FILE_BYTES,
+    files: 1,
+    fields: 20,
+    fieldSize: 16 * 1024,
+  },
   fileFilter(_req, file, cb) {
     const ext = path.extname(file.originalname || '').toLowerCase();
-    if (!ALLOWED_EXTENSIONS.has(ext)) {
+    if (!ALLOWED_EXTENSIONS.has(ext) || !ALLOWED_MIME_TYPES.has(file.mimetype)) {
       cb(new Error('Only PDF, DOC, and DOCX files are allowed.'));
       return;
     }
     cb(null, true);
   },
 });
+
+function hasValidFileMagicBytes(file) {
+  if (!file || !file.buffer || file.buffer.length < 4) return false;
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const buf = file.buffer;
+
+  if (ext === '.pdf') {
+    return buf.subarray(0, 5).toString('ascii') === '%PDF-';
+  }
+  if (ext === '.docx') {
+    // ZIP/OOXML magic bytes: PK\x03\x04
+    return buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
+  }
+  if (ext === '.doc') {
+    // Legacy OLE2 Compound Document magic bytes
+    return (
+      buf.length >= 8 &&
+      buf[0] === 0xd0 &&
+      buf[1] === 0xcf &&
+      buf[2] === 0x11 &&
+      buf[3] === 0xe0 &&
+      buf[4] === 0xa1 &&
+      buf[5] === 0xb1 &&
+      buf[6] === 0x1a &&
+      buf[7] === 0xe1
+    );
+  }
+  return false;
+}
+
+function sanitizeFilename(name) {
+  const base = path.basename(String(name || 'resume')).replace(/[^a-zA-Z0-9._-]/g, '_');
+  return base.slice(0, 100) || 'resume.pdf';
+}
+
+function sanitizeSingleLine(value, maxLen = 150) {
+  return String(value || '')
+    .replace(/[\r\n\t\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeMultiline(value, maxLen = 2000) {
+  return String(value || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function isValidEmail(email) {
+  return Boolean(email) && email.length <= 150 && /^[^\s@<>()[\]\\,;:\s"]+@[^\s@<>()[\]\\,;:\s"]+\.[^\s@<>()[\]\\,;:\s"]+$/.test(email);
+}
+
+function isValidPhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length >= 10 && digits.length <= 15;
+}
 
 const LOOKING_FOR_LABELS = {
   hiring: 'Hiring Talent (Permanent, Temporary, or Contract)',
@@ -217,33 +353,57 @@ app.get('/api/jobs', async (_req, res) => {
   }
 });
 
-app.post('/api/enquiry', upload.single('resume'), async (req, res) => {
+app.post('/api/enquiry', formSubmitLimiter, upload.single('resume'), async (req, res) => {
   try {
     const body = req.body || {};
-    const lookingFor = String(body.lookingFor || '').trim();
-    const fullName = String(body.fullName || '').trim();
-    const email = String(body.email || '').trim();
-    const mobile = String(body.mobile || '').trim();
-    const companyOrRole = String(body.companyOrRole || '').trim();
-    const subject = String(body.subject || '').trim();
-    const details = String(body.details || '').trim();
 
-    if (!lookingFor || !fullName || !email || !mobile || !subject) {
+    // Honeypot bot check: hidden field must remain empty
+    if (String(body.website || '').trim() !== '') {
+      return res.status(400).json({ ok: false, error: 'Invalid submission.' });
+    }
+
+    const lookingFor = sanitizeSingleLine(body.lookingFor, 30);
+    const fullName = sanitizeSingleLine(body.fullName, 100);
+    const email = sanitizeSingleLine(body.email, 150);
+    const mobile = sanitizeSingleLine(body.mobile, 25);
+    const companyOrRole = sanitizeSingleLine(body.companyOrRole, 120);
+    const subject = sanitizeSingleLine(body.subject, 150);
+    const details = sanitizeMultiline(body.details, 2000);
+
+    if (!Object.prototype.hasOwnProperty.call(LOOKING_FOR_LABELS, lookingFor)) {
+      return res.status(400).json({ ok: false, error: 'Please select a valid enquiry category.' });
+    }
+
+    if (!fullName || !email || !mobile || !subject) {
       return res.status(400).json({
         ok: false,
         error: 'Please complete all required fields before submitting.',
       });
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!isValidEmail(email)) {
       return res.status(400).json({
         ok: false,
         error: 'Please provide a valid email address.',
       });
     }
 
-    const lookingForLabel = LOOKING_FOR_LABELS[lookingFor] || lookingFor;
-    const attachmentName = req.file ? req.file.originalname : '';
+    if (!isValidPhone(mobile)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Please provide a valid 10–15 digit phone number.',
+      });
+    }
+
+    if (req.file && !hasValidFileMagicBytes(req.file)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Uploaded file does not match a valid PDF, DOC, or DOCX document.',
+      });
+    }
+
+    const lookingForLabel = LOOKING_FOR_LABELS[lookingFor];
+    const attachmentName = req.file ? sanitizeFilename(req.file.originalname) : '';
     const fields = {
       lookingFor,
       lookingForLabel,
@@ -259,7 +419,7 @@ app.post('/api/enquiry', upload.single('resume'), async (req, res) => {
     const attachments = req.file
       ? [
           {
-            filename: req.file.originalname,
+            filename: attachmentName,
             content: req.file.buffer,
           },
         ]
@@ -269,7 +429,7 @@ app.post('/api/enquiry', upload.single('resume'), async (req, res) => {
       from: RESEND_FROM,
       to: [OWNER_EMAIL],
       replyTo: email,
-      subject: `[Sichara] ${lookingForLabel}: ${subject}`,
+      subject: sanitizeSingleLine(`[Sichara] ${lookingForLabel}: ${subject}`, 180),
       html: buildOwnerEmailHtml(fields),
       attachments,
     });
@@ -289,7 +449,7 @@ app.post('/api/enquiry', upload.single('resume'), async (req, res) => {
       from: RESEND_FROM,
       to: [email],
       replyTo: OWNER_EMAIL,
-      subject: `Sichara: We received your enquiry — ${subject}`,
+      subject: sanitizeSingleLine(`Sichara: We received your enquiry — ${subject}`, 180),
       html: buildReceiverEmailHtml(fields),
     });
 
@@ -311,25 +471,31 @@ app.post('/api/enquiry', upload.single('resume'), async (req, res) => {
     console.error('Enquiry endpoint error:', err);
     return res.status(500).json({
       ok: false,
-      error: err.message || 'Unexpected error processing your enquiry.',
+      error: 'Unexpected error processing your enquiry. Please try again.',
     });
   }
 });
 
-app.post('/api/candidate-resume', upload.single('resume'), async (req, res) => {
+app.post('/api/candidate-resume', formSubmitLimiter, upload.single('resume'), async (req, res) => {
   try {
     const body = req.body || {};
-    const name = String(body.name || '').trim();
-    const email = String(body.email || '').trim();
-    const phone = String(body.phone || '').trim();
-    const experience = String(body.experience || '').trim();
-    const skills = String(body.skills || '').trim();
-    const preferredJobType = String(body.preferredJobType || '').trim();
-    const preferredLocation = String(body.preferredLocation || '').trim();
-    const noticePeriod = String(body.noticePeriod || '').trim();
+
+    // Honeypot bot check: hidden field must remain empty
+    if (String(body.website || '').trim() !== '') {
+      return res.status(400).json({ ok: false, error: 'Invalid submission.' });
+    }
+
+    const name = sanitizeSingleLine(body.name, 100);
+    const email = sanitizeSingleLine(body.email, 150);
+    const phone = sanitizeSingleLine(body.phone, 25);
+    const experience = sanitizeSingleLine(body.experience, 60);
+    const skills = sanitizeMultiline(body.skills, 500);
+    const preferredJobType = sanitizeSingleLine(body.preferredJobType, 40);
+    const preferredLocation = sanitizeSingleLine(body.preferredLocation, 100);
+    const noticePeriod = sanitizeSingleLine(body.noticePeriod, 50);
     const consent = body.consent === 'true' || body.consent === true;
-    const jobId = String(body.jobId || '').trim();
-    const jobTitle = String(body.jobTitle || '').trim();
+    const jobId = sanitizeSingleLine(body.jobId, 40);
+    const jobTitle = sanitizeSingleLine(body.jobTitle, 140);
 
     if (
       !name ||
@@ -348,20 +514,28 @@ app.post('/api/candidate-resume', upload.single('resume'), async (req, res) => {
       });
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!isValidEmail(email)) {
       return res.status(400).json({
         ok: false,
         error: 'Please provide a valid email address.',
       });
     }
 
-    if (!req.file) {
+    if (!isValidPhone(phone)) {
       return res.status(400).json({
         ok: false,
-        error: 'Please attach your resume (PDF or DOCX, max 5 MB).',
+        error: 'Please provide a valid 10–15 digit phone number.',
       });
     }
 
+    if (!req.file || !hasValidFileMagicBytes(req.file)) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Please attach a valid PDF, DOC, or DOCX resume (max 5 MB).',
+      });
+    }
+
+    const attachmentName = sanitizeFilename(req.file.originalname);
     const fields = {
       name,
       email,
@@ -374,12 +548,15 @@ app.post('/api/candidate-resume', upload.single('resume'), async (req, res) => {
       consent,
       jobId,
       jobTitle,
-      attachmentName: req.file.originalname,
+      attachmentName,
     };
 
-    const ownerSubject = jobTitle
-      ? `[Sichara Job Application] ${jobTitle} — ${name}`
-      : `[Sichara Candidate Resume] ${name} (${preferredJobType}, ${preferredLocation})`;
+    const ownerSubject = sanitizeSingleLine(
+      jobTitle
+        ? `[Sichara Job Application] ${jobTitle} — ${name}`
+        : `[Sichara Candidate Resume] ${name} (${preferredJobType}, ${preferredLocation})`,
+      180
+    );
 
     const ownerResult = await resend.emails.send({
       from: RESEND_FROM,
@@ -389,7 +566,7 @@ app.post('/api/candidate-resume', upload.single('resume'), async (req, res) => {
       html: buildCandidateOwnerEmailHtml(fields),
       attachments: [
         {
-          filename: req.file.originalname,
+          filename: attachmentName,
           content: req.file.buffer,
         },
       ],
@@ -410,9 +587,10 @@ app.post('/api/candidate-resume', upload.single('resume'), async (req, res) => {
       from: RESEND_FROM,
       to: [email],
       replyTo: OWNER_EMAIL,
-      subject: jobTitle
-        ? `Sichara: Application received — ${jobTitle}`
-        : 'Sichara: Resume received',
+      subject: sanitizeSingleLine(
+        jobTitle ? `Sichara: Application received — ${jobTitle}` : 'Sichara: Resume received',
+        180
+      ),
       html: buildCandidateConfirmationHtml(fields),
     });
 
@@ -434,7 +612,7 @@ app.post('/api/candidate-resume', upload.single('resume'), async (req, res) => {
     console.error('Candidate resume endpoint error:', err);
     return res.status(500).json({
       ok: false,
-      error: err.message || 'Unexpected error submitting your resume.',
+      error: 'Unexpected error submitting your resume. Please try again.',
     });
   }
 });
@@ -447,7 +625,13 @@ app.use((err, _req, res, _next) => {
   if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
     return res.status(400).json({ ok: false, error: 'Uploaded file must be under 5 MB.' });
   }
-  return res.status(400).json({ ok: false, error: err.message || 'Invalid request.' });
+  if (err && err.message === 'Origin not allowed by CORS') {
+    return res.status(403).json({ ok: false, error: 'Origin not allowed.' });
+  }
+  if (err && err.message === 'Only PDF, DOC, and DOCX files are allowed.') {
+    return res.status(400).json({ ok: false, error: err.message });
+  }
+  return res.status(400).json({ ok: false, error: 'Invalid request.' });
 });
 
 app.listen(PORT, () => {

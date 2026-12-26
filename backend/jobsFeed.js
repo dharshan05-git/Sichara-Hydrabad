@@ -14,31 +14,41 @@ import { JOB_LISTINGS } from '../src/data/jobs.js';
 let cachedResult = null;
 let cacheExpiresAt = 0;
 
+function cleanSheetText(value, maxLen = 500) {
+  return String(value || '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/<[^>]*>/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
 function splitLines(value) {
   if (Array.isArray(value)) {
-    return value.map((item) => String(item).trim()).filter(Boolean);
+    return value.map((item) => cleanSheetText(item, 300)).filter(Boolean).slice(0, 20);
   }
   return String(value || '')
     .split(/\r?\n|•/)
-    .map((line) => line.replace(/^[-*]\s*/, '').trim())
-    .filter(Boolean);
+    .map((line) => cleanSheetText(line.replace(/^[-*]\s*/, ''), 300))
+    .filter(Boolean)
+    .slice(0, 20);
 }
 
 function normalizeJob(raw, fallbackId) {
+  const safeId = cleanSheetText(raw.id || fallbackId, 40).replace(/[^a-zA-Z0-9_-]/g, '') || fallbackId;
   return {
-    id: String(raw.id || fallbackId).trim(),
-    title: String(raw.title || '').trim(),
-    company: String(raw.company || '[Confidential Client]').trim(),
-    type: String(raw.type || 'Permanent').trim(),
-    location: String(raw.location || 'India').trim(),
-    workMode: String(raw.workMode || 'On-site').trim(),
-    industry: String(raw.industry || 'General').trim(),
-    experience: String(raw.experience || '1–3 years').trim(),
-    experienceBand: String(raw.experienceBand || 'Mid-Senior (3–7 yrs)').trim(),
-    compensation: String(raw.compensation || '[Competitive — As per market]').trim(),
-    postedLabel: String(raw.postedLabel || 'Open now').trim(),
+    id: safeId,
+    title: cleanSheetText(raw.title || '', 140),
+    company: cleanSheetText(raw.company || '[Confidential Client]', 120),
+    type: cleanSheetText(raw.type || 'Permanent', 40),
+    location: cleanSheetText(raw.location || 'India', 100),
+    workMode: cleanSheetText(raw.workMode || 'On-site', 40),
+    industry: cleanSheetText(raw.industry || 'General', 80),
+    experience: cleanSheetText(raw.experience || '1–3 years', 50),
+    experienceBand: cleanSheetText(raw.experienceBand || 'Mid-Senior (3–7 yrs)', 60),
+    compensation: cleanSheetText(raw.compensation || '[Competitive — As per market]', 80),
+    postedLabel: cleanSheetText(raw.postedLabel || 'Open now', 40),
     featured: Boolean(raw.featured),
-    summary: String(raw.summary || '').trim(),
+    summary: cleanSheetText(raw.summary || '', 400),
     responsibilities: splitLines(raw.responsibilities),
     requirements: splitLines(raw.requirements),
   };

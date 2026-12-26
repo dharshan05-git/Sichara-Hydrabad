@@ -63,17 +63,19 @@ const VALUES = [
   },
 ];
 
-const TEAM_PLACEHOLDERS = [
-  { name: '[Founder / Managing Director Name]', role: '[Designation]' },
-  { name: '[Head of Talent Acquisition Name]', role: '[Designation]' },
-  { name: '[Operations & Compliance Lead Name]', role: '[Designation]' },
+const LEADERSHIP_TEAM = [
+  { name: 'BSR Krishna', role: 'CEO & Founder' },
 ];
 
-const MILESTONES_PLACEHOLDERS = [
-  { label: '[Year Founded]', text: 'Sichara established in India to provide structured recruitment and staffing services.' },
-  { label: '[Milestone / Expansion]', text: '[Brief note on IT, Non-IT, and contract staffing expansion.]' },
-  { label: '[Current Reach]', text: '[Number of hiring hubs and cities supported across India.]' },
+const MILESTONES = [
+  {
+    label: 'Founded in December 2026',
+    text: 'Sichara established in India to provide structured recruitment and staffing services.',
+  },
 ];
+
+const OFFICE_ADDRESS =
+  "39-140, Papireddy Nagar, Road No. 1, B-Block, Opp. St. Antony's High School, Balanagar, Hyderabad - 500 037";
 
 export default function AboutPage() {
   return (
@@ -95,7 +97,7 @@ export default function AboutPage() {
                 Recruitment and staffing built on clarity and accountability
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-relaxed text-brand-mint sm:text-lg">
-                Sichara is a recruitment and staffing services company based in India, providing talent acquisition and workforce hiring solutions to businesses and organisationsâ€”grounded in transparent, written terms.
+                Sichara is a recruitment and staffing services company based in India, providing talent acquisition and workforce hiring solutions to businesses and organisations — grounded in transparent, written terms.
               </p>
             </div>
             <div className="lg:col-span-5">
@@ -122,7 +124,7 @@ export default function AboutPage() {
                 Helping teams grow without unnecessary friction
               </h2>
               <p className="mt-4 text-base leading-relaxed text-brand-forest/85">
-                [Company founding story â€” add verified background on how Sichara began, the hiring challenges it set out to solve, and the industries it focuses on across India.]
+                [Company founding story — add verified background on how Sichara began, the hiring challenges it set out to solve, and the industries it focuses on across India.]
               </p>
               <div className="mt-6 grid gap-5 sm:grid-cols-2">
                 <div className="rounded-xl border border-brand-mint bg-brand-mint-soft/50 p-5">
@@ -231,7 +233,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* Leadership, Milestones & Locations (Transparent Placeholders) */}
+      {/* Leadership, Milestones & Locations */}
       <section className="py-12 sm:py-16 lg:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-12">
@@ -239,22 +241,21 @@ export default function AboutPage() {
               <div className="flex items-center gap-2 text-brand-deep">
                 <Users className="h-5 w-5" aria-hidden="true" />
                 <h2 className="font-heading text-2xl font-bold text-brand-forest">
-                  Leadership & Team
+                  Leadership
                 </h2>
               </div>
-              <p className="mt-2 text-xs text-brand-forest/65">
-                [Placeholder team profiles â€” replace with approved team names and roles]
-              </p>
               <div className="mt-6 space-y-4">
-                {TEAM_PLACEHOLDERS.map((person) => (
+                {LEADERSHIP_TEAM.map((person) => (
                   <div
                     key={person.name}
-                    className="rounded-xl border border-brand-mint bg-brand-mint-soft/45 p-4"
+                    className="rounded-xl border border-brand-mint bg-brand-mint-soft/45 p-5"
                   >
-                    <p className="font-heading text-base font-bold text-brand-forest">
+                    <p className="font-heading text-lg font-bold text-brand-forest">
                       {person.name}
                     </p>
-                    <p className="text-sm text-brand-forest/75">{person.role}</p>
+                    <p className="mt-0.5 text-sm font-semibold uppercase tracking-wide text-brand-deep">
+                      {person.role}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -268,7 +269,7 @@ export default function AboutPage() {
                 </h2>
               </div>
               <ul className="mt-5 space-y-4">
-                {MILESTONES_PLACEHOLDERS.map((m) => (
+                {MILESTONES.map((m) => (
                   <li key={m.label} className="border-l-2 border-brand-primary pl-4">
                     <p className="font-heading text-sm font-bold text-brand-deep">{m.label}</p>
                     <p className="mt-0.5 text-sm leading-relaxed text-brand-forest/80">
@@ -279,7 +280,7 @@ export default function AboutPage() {
               </ul>
               <div className="mt-6 rounded-xl border border-brand-mint bg-brand-mint-soft/50 p-4 text-sm text-brand-forest/85">
                 <p className="font-semibold text-brand-forest">Registered Office</p>
-                <p className="mt-1">[Company Registered Address â€” City, State, India]</p>
+                <p className="mt-1">{OFFICE_ADDRESS}</p>
               </div>
             </div>
           </div>

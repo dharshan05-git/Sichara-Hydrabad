@@ -17,6 +17,7 @@ export default function CandidateResumeForm({ job = null }) {
     preferredLocation: job?.location || '',
     noticePeriod: '',
     consent: false,
+    website: '',
   };
 
   const [values, setValues] = useState(initialState);
@@ -117,6 +118,7 @@ export default function CandidateResumeForm({ job = null }) {
       formData.append('preferredLocation', values.preferredLocation.trim());
       formData.append('noticePeriod', values.noticePeriod);
       formData.append('consent', String(values.consent));
+      formData.append('website', values.website);
       if (job) {
         formData.append('jobId', job.id);
         formData.append('jobTitle', job.title);
@@ -194,6 +196,19 @@ export default function CandidateResumeForm({ job = null }) {
       noValidate
       className="rounded-xl box-surface p-5 shadow-soft backdrop-blur-sm sm:p-8"
     >
+      {/* Honeypot anti-bot field (must stay empty) */}
+      <div aria-hidden="true" className="sr-only">
+        <label htmlFor="cand-website">Website</label>
+        <input
+          id="cand-website"
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={values.website}
+          onChange={handleChange}
+        />
+      </div>
       {job && (
         <div className="mb-6 rounded-lg border border-brand-mint bg-brand-mint-soft/70 px-4 py-3 text-sm text-brand-forest">
           <span className="font-semibold">Applying for: </span>

@@ -8,8 +8,8 @@ export default function SicharaLogo({ variant = 'light', size = 'md', className 
 
   const dimensions =
     size === 'lg'
-      ? { box: 'h-16 w-24', img: 'h-[148px] w-[148px] translate-y-[3px]' }
-      : { box: 'h-12 w-[72px]', img: 'h-[112px] w-[112px] translate-y-[2px]' };
+      ? { box: 'h-20 w-28', img: 'h-[192px] w-[192px] translate-y-[4px]' }
+      : { box: 'h-14 w-[96px] sm:h-16 sm:w-[112px]', img: 'h-[142px] w-[142px] sm:h-[164px] sm:w-[164px] translate-y-[3px]' };
 
   const logoElement = (
     <span
